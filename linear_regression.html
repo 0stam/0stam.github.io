@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gradient Descent Visualizer</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --text-color: #e2e8f0;
+            --accent: #38bdf8;
+            --secondary: #94a3b8;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --border: #334155;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* --- LAYOUT & RESIZERS --- */
+        
+        aside {
+            width: 340px; 
+            min-width: 250px;
+            max-width: 600px;
+            background-color: var(--panel-bg);
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .resizer-v {
+            width: 5px; cursor: col-resize; background: var(--bg-color);
+            border-left: 1px solid var(--border); border-right: 1px solid var(--border);
+            height: 100%; position: absolute; right: -5px; top: 0; z-index: 20;
+            transition: background 0.2s;
+        }
+        .resizer-v:hover, .resizer-v.active { background: var(--accent); }
+
+        .sidebar-controls {
+            flex: 1; overflow-y: auto; padding: 20px;
+            display: flex; flex-direction: column; gap: 15px;
+            min-height: 100px;
+        }
+
+        .resizer-h {
+            height: 5px; cursor: row-resize; background: var(--bg-color);
+            border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+            width: 100%; transition: background 0.2s;
+        }
+        .resizer-h:hover, .resizer-h.active { background: var(--accent); }
+
+        .sidebar-chart-section {
+            height: 250px; min-height: 150px; max-height: 80%;
+            background: #0b1120; display: flex; flex-direction: column;
+            flex-shrink: 0; position: relative;
+        }
+
+        /* --- CONTROLS --- */
+        
+        h2 { font-size: 0.8rem; margin: 0 0 8px 0; color: var(--secondary); text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; }
+
+        .control-group { background: rgba(255,255,255,0.05); padding: 12px; border-radius: 8px; }
+
+        label { display: block; font-size: 0.85rem; margin-bottom: 4px; margin-top: 8px; }
+        label:first-of-type { margin-top: 0; }
+        
+        input[type="range"] { width: 100%; cursor: pointer; }
+
+        .value-display { font-size: 0.8rem; color: var(--accent); float: right; font-variant-numeric: tabular-nums; }
+
+        .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+        
+        button {
+            flex: 1; padding: 8px; border: none; border-radius: 6px; cursor: pointer;
+            font-weight: bold; transition: all 0.2s; font-size: 0.9rem;
+        }
+        .btn-primary { background-color: var(--accent); color: #000; }
+        .btn-secondary { background-color: #334155; color: white; }
+        .btn-danger { background-color: var(--danger); color: white; }
+
+        /* --- CHART HEADER & TOGGLE --- */
+
+        .loss-header {
+            padding: 8px 15px; font-size: 0.75rem; color: #94a3b8; 
+            display: flex; justify-content: space-between; align-items: center;
+            background: #0b1120; z-index: 2; border-bottom: 1px solid #1e293b;
+        }
+
+        .toggle-container { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+        .toggle-switch {
+            position: relative; width: 32px; height: 18px;
+            background: #334155; border-radius: 9px; transition: 0.3s;
+        }
+        .toggle-switch::after {
+            content: ''; position: absolute; top: 2px; left: 2px;
+            width: 14px; height: 14px; background: white; border-radius: 50%; transition: 0.3s;
+        }
+        input[type="checkbox"] { display: none; }
+        input[type="checkbox"]:checked + .toggle-switch { background: var(--accent); }
+        input[type="checkbox"]:checked + .toggle-switch::after { transform: translateX(14px); }
+
+        /* --- CHARTS --- */
+
+        main {
+            flex: 1; display: flex; flex-direction: column;
+            position: relative; height: 100vh; min-width: 0;
+        }
+
+        #equation-container {
+            padding: 10px; text-align: center; font-family: 'Courier New', monospace;
+            height: 60px; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            background: var(--bg-color); border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+
+        .equation { color: var(--success); font-size: 1.1rem; text-shadow: 0 0 10px rgba(34, 197, 94, 0.3); }
+
+        #regression-wrapper {
+            flex: 1; position: relative; background: #000; overflow: hidden; cursor: grab;
+        }
+        #regression-wrapper:active { cursor: grabbing; }
+
+        canvas { display: block; }
+
+        /* Virtual Scrolling System */
+        #loss-container-wrapper {
+            flex: 1;
+            position: relative;
+            overflow: hidden; /* Hide canvas overflow */
+        }
+
+        #loss-chart {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none; /* Let clicks pass to scrollbar */
+        }
+
+        #loss-virtual-scroller {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            z-index: 5;
+            /* Thin Scrollbar */
+            scrollbar-width: thin;
+            scrollbar-color: #334155 #0b1120;
+        }
+        
+        #loss-virtual-spacer {
+            height: 1px;
+            /* Width set by JS */
+        }
+
+        /* --- OVERLAYS --- */
+
+        .legend {
+            position: absolute; top: 15px; right: 15px;
+            background: rgba(15, 23, 42, 0.9); padding: 8px 12px;
+            border-radius: 4px; font-size: 0.75rem; pointer-events: none;
+            border: 1px solid var(--border); z-index: 5;
+        }
+        
+        .legend-item { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+        .dot { width: 8px; height: 8px; border-radius: 50%; }
+        .line-swatch { width: 12px; height: 2px; }
+
+        .overlay-hint {
+            position: absolute; bottom: 15px; right: 15px;
+            color: rgba(255,255,255,0.2); font-size: 0.75rem; pointer-events: none;
+        }
+
+        .toast {
+            position: absolute; bottom: 50px; left: 50%; transform: translate(-50%, 0);
+            background: rgba(56, 189, 248, 0.2); border: 1px solid var(--accent); color: var(--accent);
+            padding: 8px 16px; border-radius: 20px; font-size: 0.8rem;
+            opacity: 0; transition: opacity 0.5s; pointer-events: none;
+        }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <aside id="sidebar">
+        <div class="resizer-v" id="resizer-v"></div>
+
+        <div class="sidebar-controls">
+            <div class="control-group">
+                <h2>Data Generation</h2>
+                <label>Points: <span id="data-count-val" class="value-display">30</span></label>
+                <input type="range" id="data-count" min="10" max="100" value="30" step="1">
+                <label>True Degree: <span id="data-degree-val" class="value-display">2</span></label>
+                <input type="range" id="data-degree" min="1" max="5" value="2" step="1">
+                <label>Noise Level: <span id="noise-val" class="value-display">0.3</span></label>
+                <input type="range" id="noise" min="0" max="1.5" value="0.3" step="0.05">
+                <div class="btn-row"><button class="btn-secondary" id="btn-reset-data">Regenerate Data</button></div>
+            </div>
+
+            <div class="control-group">
+                <h2>Model Configuration</h2>
+                <label>Model Degree: <span id="model-degree-val" class="value-display">1</span></label>
+                <input type="range" id="model-degree" min="1" max="9" value="1" step="1">
+                <div class="btn-row"><button class="btn-danger" id="btn-reset-weights">Reset Weights</button></div>
+            </div>
+
+            <div class="control-group">
+                <h2>Training Controls</h2>
+                <label>Learning Rate: <span id="lr-val" class="value-display">0.05</span></label>
+                <input type="range" id="learning-rate" min="0.0001" max="0.5" value="0.05" step="0.0001">
+                <label>Speed (Steps/Frame): <span id="speed-val" class="value-display">1</span></label>
+                <input type="range" id="speed" min="1" max="50" value="1" step="1">
+                <div class="btn-row">
+                    <button class="btn-primary" id="btn-play">Play</button>
+                    <button class="btn-secondary" id="btn-step">Step</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="sidebar-chart-section" id="sidebar-chart">
+            <div class="resizer-h" id="resizer-h"></div>
+
+            <div class="loss-header">
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <span>LOSS</span>
+                    <label class="toggle-container" title="Scale Y-axis to currently visible data">
+                        <input type="checkbox" id="dynamic-range-toggle">
+                        <div class="toggle-switch"></div>
+                        <span>Dynamic Y</span>
+                    </label>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <span style="color:white">Train</span>
+                    <span style="color:var(--warning)">Test</span>
+                </div>
+            </div>
+            
+            <div id="loss-container-wrapper">
+                <canvas id="loss-chart"></canvas>
+                <div id="loss-virtual-scroller">
+                    <div id="loss-virtual-spacer"></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main>
+        <div id="equation-container">
+            <div id="equation-display" class="equation">y = 0</div>
+            <div style="font-size: 0.8rem; color: #64748b; margin-top:4px;">
+                Fit (MSE): <span id="loss-train-val" style="color:white">0.00</span> | 
+                Test (MSE): <span id="loss-test-val" style="color:#f59e0b">0.00</span> | 
+                Epoch: <span id="epoch-val">0</span>
+            </div>
+        </div>
+
+        <div id="regression-wrapper">
+            <div class="legend">
+                <div class="legend-item"><span class="dot" style="background:white"></span> Train</div>
+                <div class="legend-item"><span class="dot" style="background:var(--warning)"></span> Test</div>
+                <div class="legend-item"><span class="line-swatch" style="background:var(--success)"></span> Model</div>
+            </div>
+            <div class="overlay-hint">Scroll to Zoom • Drag to Pan</div>
+            <div id="toast" class="toast">Range updated</div>
+            <canvas id="chart"></canvas>
+        </div>
+    </main>
+
+<script>
+/**
+ * Application State
+ */
+const state = {
+    trainPoints: [],
+    testPoints: [],
+    weights: [], 
+    lossHistory: [], 
+    dataCount: 30,
+    dataDegree: 2,   
+    modelDegree: 1,  
+    learningRate: 0.05,
+    isAnimating: false,
+    hasExploded: false,
+    speed: 1,
+    noise: 0.3,
+    epoch: 0,
+    dynamicLossScale: false,
+    view: { x: 0, y: 0, scale: 60, isDragging: false, lastMouse: { x: 0, y: 0 } }
+};
+
+// DOM Elements
+const sidebar = document.getElementById('sidebar');
+const sidebarChart = document.getElementById('sidebar-chart');
+
+const lossWrapper = document.getElementById('loss-container-wrapper');
+const lossCanvas = document.getElementById('loss-chart');
+const lossCtx = lossCanvas.getContext('2d');
+const lossScroller = document.getElementById('loss-virtual-scroller');
+const lossSpacer = document.getElementById('loss-virtual-spacer');
+
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+const wrapper = document.getElementById('regression-wrapper');
+
+const elLR = document.getElementById('learning-rate');
+const elLRVal = document.getElementById('lr-val');
+const toast = document.getElementById('toast');
+
+let width, height;
+
+/**
+ * RESIZERS
+ */
+function initResizers() {
+    const resizerV = document.getElementById('resizer-v');
+    resizerV.addEventListener('mousedown', (e) => {
+        e.preventDefault(); resizerV.classList.add('active'); document.body.style.cursor = 'col-resize';
+        const onMouseMove = (e) => {
+            let newWidth = e.clientX;
+            if (newWidth < 250) newWidth = 250; if (newWidth > window.innerWidth * 0.6) newWidth = window.innerWidth * 0.6;
+            sidebar.style.width = `${newWidth}px`; resize();
+        };
+        const onMouseUp = () => {
+            document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp);
+            resizerV.classList.remove('active'); document.body.style.cursor = '';
+        };
+        document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
+    });
+
+    const resizerH = document.getElementById('resizer-h');
+    resizerH.addEventListener('mousedown', (e) => {
+        e.preventDefault(); resizerH.classList.add('active'); document.body.style.cursor = 'row-resize';
+        const startY = e.clientY; const startH = sidebarChart.offsetHeight;
+        const onMouseMove = (e) => {
+            const dy = startY - e.clientY; 
+            let newHeight = startH + dy;
+            if (newHeight < 100) newHeight = 100; if (newHeight > sidebar.offsetHeight * 0.8) newHeight = sidebar.offsetHeight * 0.8;
+            sidebarChart.style.height = `${newHeight}px`; resize();
+        };
+        const onMouseUp = () => {
+            document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp);
+            resizerH.classList.remove('active'); document.body.style.cursor = '';
+        };
+        document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
+    });
+}
+
+function resizeCanvas(canvas, container) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = container.getBoundingClientRect();
+    const cssWidth = rect.width;
+    const cssHeight = rect.height;
+
+    if (canvas.width !== cssWidth * dpr || canvas.height !== cssHeight * dpr) {
+        canvas.width = cssWidth * dpr; canvas.height = cssHeight * dpr;
+        canvas.style.width = `${cssWidth}px`; canvas.style.height = `${cssHeight}px`;
+        const context = canvas.getContext('2d'); context.scale(dpr, dpr);
+    }
+    return { width: cssWidth, height: cssHeight };
+}
+
+const mapX = (x) => (x * state.view.scale) + state.view.x + (width / 2);
+const mapY = (y) => (height / 2) - ((y * state.view.scale) + state.view.y);
+const unmapX = (px) => (px - (width / 2) - state.view.x) / state.view.scale;
+const unmapY = (py) => ((height / 2) - py - state.view.y) / state.view.scale;
+
+/**
+ * DATA GENERATION
+ */
+function generateData() {
+    state.trainPoints = []; 
+    state.testPoints = [];
+    
+    // Generate coefficients
+    const targetWeights = [];
+    for(let i=0; i <= state.dataDegree; i++) {
+        let scale = 1 / (i + 1); targetWeights.push((Math.random() * 2 - 1) * scale); 
+    }
+
+    const totalPoints = state.dataCount;
+    const testCount = Math.max(5, Math.floor(totalPoints * 0.3));
+    const trainCount = totalPoints - testCount;
+
+    function getX(regionType) {
+        if (regionType === 'center') {
+             return (Math.random() * 3) - 1.5;
+        } else {
+             const sign = Math.random() > 0.5 ? 1 : -1;
+             const dist = 1.5 + Math.random() * 2.0; 
+             return sign * dist;
+        }
+    }
+
+    for (let i = 0; i < trainCount; i++) {
+        const isCenter = Math.random() < 0.8;
+        let x = getX(isCenter ? 'center' : 'edge');
+        let y = 0;
+        for(let j=0; j < targetWeights.length; j++) y += targetWeights[j] * Math.pow(x, j);
+        y += (Math.random() * 2 - 1) * state.noise;
+        state.trainPoints.push({ x, y });
+    }
+
+    for (let i = 0; i < testCount; i++) {
+        const isCenter = Math.random() < 0.2;
+        let x = getX(isCenter ? 'center' : 'edge');
+        let y = 0;
+        for(let j=0; j < targetWeights.length; j++) y += targetWeights[j] * Math.pow(x, j);
+        y += (Math.random() * 2 - 1) * state.noise;
+        state.testPoints.push({ x, y });
+    }
+
+    resetWeights();
+}
+
+/**
+ * LEARNING RATE CALC
+ */
+function updateLearningRateRange() {
+    let safeMax = 0.5 * Math.pow(0.30, state.modelDegree - 1);
+    const countFactor = Math.min(1.0, state.dataCount / 100);
+    safeMax *= countFactor;
+
+    const min = safeMax / 5000; 
+    const step = safeMax / 200; 
+
+    elLR.min = min; elLR.max = safeMax; elLR.step = step;
+
+    if (state.learningRate > safeMax) {
+        state.learningRate = safeMax * 0.5;
+        elLR.value = state.learningRate;
+        toast.innerText = `LR adjusted for stability`;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2000);
+    } else {
+        elLR.value = state.learningRate;
+    }
+    updateLRDisplay();
+}
+
+function updateLRDisplay() {
+    if(state.learningRate < 0.001) elLRVal.innerText = state.learningRate.toExponential(2);
+    else elLRVal.innerText = state.learningRate.toFixed(4);
+}
+
+function resetWeights() {
+    state.weights = new Array(parseInt(state.modelDegree) + 1).fill(0).map(() => Math.random() * 0.2 - 0.1);
+    state.epoch = 0;
+    state.hasExploded = false;
+    state.lossHistory = [];
+    // Reset Scroll
+    lossScroller.scrollLeft = 0;
+    recordLoss(); 
+    render();
+}
+
+function predict(x) {
+    let y = 0;
+    for (let i = 0; i < state.weights.length; i++) { y += state.weights[i] * Math.pow(x, i); }
+    return y;
+}
+
+function getMSE(points) {
+    let sumError = 0;
+    for (let p of points) sumError += Math.pow(predict(p.x) - p.y, 2);
+    return sumError / points.length;
+}
+
+function recordLoss() {
+    const trainLoss = getMSE(state.trainPoints);
+    const testLoss = getMSE(state.testPoints);
+    state.lossHistory.push({ epoch: state.epoch, train: trainLoss, test: testLoss });
+}
+
+// GRADIENT CLIPPING IMPLEMENTATION
+function trainStep() {
+    if (state.hasExploded) return;
+
+    const n = state.trainPoints.length;
+    const gradients = new Array(state.weights.length).fill(0);
+    let errorSum = 0;
+
+    for (let p of state.trainPoints) {
+        const prediction = predict(p.x);
+        const error = prediction - p.y;
+        errorSum += Math.abs(error);
+        for (let j = 0; j < state.weights.length; j++) gradients[j] += error * Math.pow(p.x, j);
+    }
+    
+    if(!isFinite(errorSum) || errorSum > 1e15) {
+        state.hasExploded = true;
+        state.epoch++;
+        state.lossHistory.push({epoch: state.epoch, train: Infinity, test: Infinity});
+        stopAnimation();
+        alert("Gradient Exploded! The model has diverged.\n\nTry reducing the Learning Rate or Model Degree.");
+        return;
+    }
+
+    // Clip Value: Maximum allowed gradient magnitude
+    const CLIP_VALUE = 5.0;
+
+    for (let j = 0; j < state.weights.length; j++) {
+        gradients[j] = (2 / n) * gradients[j];
+        
+        // --- GRADIENT CLIPPING ---
+        if (gradients[j] > CLIP_VALUE) gradients[j] = CLIP_VALUE;
+        if (gradients[j] < -CLIP_VALUE) gradients[j] = -CLIP_VALUE;
+        // -------------------------
+
+        state.weights[j] -= state.learningRate * gradients[j];
+    }
+    state.epoch++;
+    recordLoss();
+}
+
+function resize() {
+    const dims = resizeCanvas(canvas, wrapper);
+    width = dims.width; height = dims.height;
+    // Also resize loss canvas
+    resizeCanvas(lossCanvas, lossWrapper);
+    render(); 
+}
+
+function drawGrid() {
+    ctx.fillStyle = '#000'; ctx.fillRect(0,0,width,height);
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.beginPath();
+    let x0 = mapX(0); ctx.moveTo(x0, 0); ctx.lineTo(x0, height);
+    let y0 = mapY(0); ctx.moveTo(0, y0); ctx.lineTo(width, y0);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1; ctx.beginPath();
+    const startX = Math.floor(unmapX(0)); const endX = Math.ceil(unmapX(width));
+    const startY = Math.floor(unmapY(height)); const endY = Math.ceil(unmapY(0));
+    if(endX - startX < 500) {
+        for(let i = startX; i <= endX; i++) { let px = mapX(i); ctx.moveTo(px, 0); ctx.lineTo(px, height); }
+        for(let i = startY; i <= endY; i++) { let py = mapY(i); ctx.moveTo(0, py); ctx.lineTo(width, py); }
+    }
+    ctx.stroke();
+}
+
+function drawPoints(points, color) {
+    ctx.fillStyle = color;
+    for (let p of points) {
+        const px = mapX(p.x); const py = mapY(p.y);
+        if(px < -10 || px > width+10 || py < -10 || py > height+10) continue;
+        ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+    }
+}
+
+function drawCurve() {
+    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.beginPath();
+    let started = false; const pxStep = Math.max(1, width / 200); 
+    for (let px = 0; px <= width; px += pxStep) {
+        const x = unmapX(px); const y = predict(x); const py = mapY(y);
+        if (Math.abs(py) > 10000 || !isFinite(y)) { started = false; continue; }
+        if (!started) { ctx.moveTo(px, py); started = true; } else { ctx.lineTo(px, py); }
+    }
+    ctx.stroke();
+}
+
+/**
+ * VIRTUAL WINDOWED CHART RENDERER
+ */
+function drawLossChart() {
+    const pixelsPerEpoch = 3;
+    const totalReqWidth = state.lossHistory.length * pixelsPerEpoch;
+    
+    // 1. Update Spacer Width to trigger native scrollbar
+    // Ensure at least 100% width so it doesn't shrink
+    const containerWidth = lossWrapper.clientWidth;
+    lossSpacer.style.width = Math.max(containerWidth, totalReqWidth) + 'px';
+
+    // 2. Determine View Window
+    const scrollLeft = lossScroller.scrollLeft;
+    
+    // Auto-scroll logic: If we are near the end, and animating, scroll to end
+    // But we need to do this *before* calculating render indices if we want the render to show the new data
+    const isNearEnd = (scrollLeft + containerWidth) >= (lossScroller.scrollWidth - 20);
+    
+    if (state.isAnimating && isNearEnd) {
+        lossScroller.scrollLeft = lossScroller.scrollWidth;
+        // Re-read scrollLeft after update
+        // (In a real frame loop, this might jitter, but acceptable here)
+    }
+
+    const currentScrollLeft = lossScroller.scrollLeft;
+    
+    // Convert scroll position to data indices
+    const startIndex = Math.floor(currentScrollLeft / pixelsPerEpoch);
+    const endIndex = Math.ceil((currentScrollLeft + containerWidth) / pixelsPerEpoch);
+    
+    // Clamp
+    const safeStart = Math.max(0, startIndex);
+    const safeEnd = Math.min(state.lossHistory.length, endIndex);
+
+    // 3. Clear Canvas
+    const w = lossCanvas.width / (window.devicePixelRatio || 1); // CSS width
+    const h = lossCanvas.height / (window.devicePixelRatio || 1);
+    lossCtx.clearRect(0, 0, w, h);
+
+    if (state.lossHistory.length < 2) return;
+
+    // 4. Calculate Y-Scale
+    let maxLoss = 0;
+    
+    // Decide range for max calculation
+    let maxScanStart = 0;
+    let maxScanEnd = state.lossHistory.length;
+
+    if (state.dynamicLossScale) {
+        maxScanStart = safeStart;
+        maxScanEnd = safeEnd;
+    }
+
+    for (let i = maxScanStart; i < maxScanEnd; i++) {
+        const item = state.lossHistory[i];
+        if(!item) continue;
+        if(isFinite(item.train) && item.train > maxLoss) maxLoss = item.train;
+        if(isFinite(item.test) && item.test > maxLoss) maxLoss = item.test;
+    }
+
+    if (maxLoss === 0) maxLoss = 1;
+    if (!isFinite(maxLoss)) maxLoss = 1000000;
+
+    const pTop = 15, pBot = 5;
+    const graphH = h - pTop - pBot;
+
+    // 5. Draw Function
+    // x = (index * px) - scrollLeft
+    const getX = (i) => (i * pixelsPerEpoch) - currentScrollLeft;
+    const getY = (v) => (!isFinite(v) ? pTop : (h - pBot) - (v / maxLoss) * graphH);
+
+    // Train Line
+    lossCtx.strokeStyle = '#fff'; lossCtx.lineWidth = 2; lossCtx.beginPath();
+    let startedTrain = false;
+    for(let i = safeStart; i < safeEnd; i++) {
+        const val = state.lossHistory[i].train;
+        const cx = getX(i);
+        const cy = getY(val);
+        if(!startedTrain) { lossCtx.moveTo(cx, cy); startedTrain = true; }
+        else lossCtx.lineTo(cx, cy);
+    }
+    lossCtx.stroke();
+
+    // Test Line
+    lossCtx.strokeStyle = '#f59e0b'; lossCtx.lineWidth = 2; lossCtx.beginPath();
+    let startedTest = false;
+    for(let i = safeStart; i < safeEnd; i++) {
+        const val = state.lossHistory[i].test;
+        const cx = getX(i);
+        const cy = getY(val);
+        if(!startedTest) { lossCtx.moveTo(cx, cy); startedTest = true; }
+        else lossCtx.lineTo(cx, cy);
+    }
+    lossCtx.stroke();
+
+    // Label
+    lossCtx.fillStyle = '#64748b';
+    lossCtx.font = '10px sans-serif';
+    lossCtx.fillText("Max: " + (maxLoss > 1000 ? maxLoss.toExponential(1) : maxLoss.toFixed(2)), w - 70, pTop + 10);
+}
+
+function updateUI() {
+    let eqHtml = "y = ";
+    for(let i = state.weights.length - 1; i >= 0; i--) {
+        const w = state.weights[i];
+        const sign = w >= 0 ? (i === state.weights.length -1 ? "" : " + ") : " - ";
+        const val = Math.abs(w).toFixed(2);
+        if (i === 0) eqHtml += `${sign}${val}`;
+        else if (i === 1) eqHtml += `${sign}${val}x`;
+        else eqHtml += `${sign}${val}x<sup>${i}</sup>`;
+    }
+    document.getElementById('equation-display').innerHTML = eqHtml;
+    
+    const last = state.lossHistory[state.lossHistory.length-1] || {train:0, test:0};
+    const fmt = (v) => (!isFinite(v)) ? "INF" : (v > 1000) ? v.toExponential(2) : v.toFixed(4);
+    
+    document.getElementById('loss-train-val').innerText = fmt(last.train);
+    document.getElementById('loss-test-val').innerText = fmt(last.test);
+    document.getElementById('epoch-val').innerText = state.epoch;
+}
+
+function render() {
+    ctx.clearRect(0, 0, width, height);
+    drawGrid(); drawPoints(state.trainPoints, '#fff'); drawPoints(state.testPoints, '#f59e0b');
+    drawCurve(); drawLossChart(); updateUI();
+}
+
+function loop() {
+    if (!state.isAnimating || state.hasExploded) return;
+    for(let i=0; i<state.speed; i++) {
+        trainStep();
+        if(state.hasExploded) break; 
+    }
+    render();
+    if (!state.hasExploded) requestAnimationFrame(loop);
+}
+
+function togglePlay() {
+    if(state.hasExploded) return;
+    state.isAnimating = !state.isAnimating;
+    const btn = document.getElementById('btn-play');
+    if(state.isAnimating) { btn.innerText = "Pause"; btn.classList.replace('btn-primary', 'btn-secondary'); loop(); } 
+    else { btn.innerText = "Play"; btn.classList.replace('btn-secondary', 'btn-primary'); }
+}
+
+function stopAnimation() {
+    state.isAnimating = false;
+    const btn = document.getElementById('btn-play');
+    btn.innerText = "Play"; btn.classList.replace('btn-secondary', 'btn-primary');
+}
+
+/**
+ * INIT: SYNC STATE WITH DOM ON RELOAD
+ */
+function syncStateFromDOM() {
+    state.dataCount = parseInt(document.getElementById('data-count').value);
+    state.dataDegree = parseInt(document.getElementById('data-degree').value);
+    state.noise = parseFloat(document.getElementById('noise').value);
+    state.modelDegree = parseInt(document.getElementById('model-degree').value);
+    state.speed = parseInt(document.getElementById('speed').value);
+    state.learningRate = parseFloat(document.getElementById('learning-rate').value);
+    state.dynamicLossScale = document.getElementById('dynamic-range-toggle').checked;
+
+    document.getElementById('data-count-val').innerText = state.dataCount;
+    document.getElementById('data-degree-val').innerText = state.dataDegree;
+    document.getElementById('noise-val').innerText = state.noise;
+    document.getElementById('model-degree-val').innerText = state.modelDegree;
+    document.getElementById('speed-val').innerText = state.speed;
+}
+
+/**
+ * Event Listeners
+ */
+initResizers(); 
+
+document.getElementById('dynamic-range-toggle').addEventListener('change', (e) => {
+    state.dynamicLossScale = e.target.checked; render();
+});
+lossScroller.addEventListener('scroll', () => { render(); });
+
+document.getElementById('btn-play').addEventListener('click', togglePlay);
+document.getElementById('btn-step').addEventListener('click', () => { stopAnimation(); trainStep(); render(); });
+document.getElementById('btn-reset-data').addEventListener('click', generateData);
+document.getElementById('btn-reset-weights').addEventListener('click', resetWeights);
+
+document.getElementById('data-count').addEventListener('input', (e) => { 
+    state.dataCount = parseInt(e.target.value); 
+    document.getElementById('data-count-val').innerText = state.dataCount; 
+    updateLearningRateRange(); 
+    generateData(); 
+});
+
+document.getElementById('data-degree').addEventListener('input', (e) => { state.dataDegree = parseInt(e.target.value); document.getElementById('data-degree-val').innerText = state.dataDegree; generateData(); });
+document.getElementById('noise').addEventListener('input', (e) => { state.noise = parseFloat(e.target.value); document.getElementById('noise-val').innerText = state.noise; generateData(); });
+document.getElementById('model-degree').addEventListener('input', (e) => { state.modelDegree = parseInt(e.target.value); document.getElementById('model-degree-val').innerText = state.modelDegree; updateLearningRateRange(); resetWeights(); });
+document.getElementById('learning-rate').addEventListener('input', (e) => { state.learningRate = parseFloat(e.target.value); updateLRDisplay(); });
+document.getElementById('speed').addEventListener('input', (e) => { state.speed = parseInt(e.target.value); document.getElementById('speed-val').innerText = state.speed; });
+
+wrapper.addEventListener('mousedown', (e) => { state.view.isDragging = true; state.view.lastMouse = { x: e.clientX, y: e.clientY }; wrapper.style.cursor = 'grabbing'; });
+window.addEventListener('mouseup', () => { state.view.isDragging = false; wrapper.style.cursor = 'grab'; });
+window.addEventListener('mousemove', (e) => {
+    if (!state.view.isDragging) return;
+    const dx = e.clientX - state.view.lastMouse.x; const dy = e.clientY - state.view.lastMouse.y;
+    state.view.x += dx; state.view.y -= dy; state.view.lastMouse = { x: e.clientX, y: e.clientY };
+    render();
+});
+wrapper.addEventListener('wheel', (e) => {
+    e.preventDefault(); const zoomFactor = 1.1; const direction = e.deltaY > 0 ? -1 : 1;
+    let newScale = state.view.scale * (direction === 1 ? zoomFactor : 1/zoomFactor);
+    newScale = Math.max(10, Math.min(newScale, 2000));
+    state.view.scale = newScale; render();
+}, { passive: false });
+window.addEventListener('resize', resize);
+
+syncStateFromDOM();
+resize(); 
+updateLearningRateRange(); 
+generateData();
+</script>
+</body>
+</html>

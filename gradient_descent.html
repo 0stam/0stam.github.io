@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gradient Descent Visualization</title>
+    <style>
+        /* CSS Variables for Theming */
+        :root {
+            --bg-color: #f3f4f6;
+            --panel-bg: #ffffff;
+            --text-color: #1f2937;
+            --text-muted: #6b7280;
+            --border-color: #e5e7eb;
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --accent: #ef4444; /* The red dot/line */
+            --curve-color: #3b82f6;
+            --grid-color: #e5e7eb;
+            --input-bg: #ffffff;
+            --info-bg: #eff6ff;
+            --info-border: #bfdbfe;
+            --info-text: #1e40af;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --text-color: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --primary: #60a5fa;
+            --primary-hover: #3b82f6;
+            --accent: #f87171;
+            --curve-color: #60a5fa;
+            --grid-color: #334155;
+            --input-bg: #0f172a;
+            --info-bg: #1e293b;
+            --info-border: #334155;
+            --info-text: #e2e8f0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            color: var(--text-color);
+            background-color: var(--bg-color);
+            overflow: hidden;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* Left Panel */
+        aside {
+            width: 320px;
+            background: var(--panel-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+            z-index: 10;
+            overflow-y: auto;
+            transition: background-color 0.3s;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            font-size: 1.1rem;
+            margin: 0;
+            color: var(--primary);
+            font-weight: 700;
+        }
+
+        /* Theme Toggle */
+        .theme-toggle {
+            background: none;
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 4px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        .theme-toggle:hover {
+            background: var(--bg-color);
+        }
+
+        /* Controls */
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        input, select {
+            padding: 10px 12px;
+            background-color: var(--input-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input:focus, select:focus {
+            border-color: var(--primary);
+        }
+
+        /* Buttons */
+        .btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .btn-primary {
+            background-color: var(--primary);
+            color: #fff;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-hover);
+        }
+        
+        .btn-primary:active {
+            transform: translateY(1px);
+        }
+
+        .btn-small {
+            background-color: transparent;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-small:hover {
+            background-color: var(--bg-color);
+        }
+
+        .btn-secondary {
+            background-color: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-muted);
+            padding: 8px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .btn-secondary:hover {
+            border-color: var(--text-muted);
+            color: var(--text-color);
+        }
+
+        /* Info Box */
+        .info-box {
+            margin-top: auto;
+            background: var(--info-bg);
+            border: 1px solid var(--info-border);
+            padding: 16px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            color: var(--info-text);
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+        
+        .stat-row:last-child {
+            margin-bottom: 0;
+            padding-top: 8px;
+            border-top: 1px solid var(--info-border);
+            font-weight: 700;
+        }
+
+        /* Main Canvas Area */
+        main {
+            flex-grow: 1;
+            position: relative;
+            cursor: grab;
+            background-color: var(--bg-color);
+            transition: background-color 0.3s;
+        }
+        
+        main:active {
+            cursor: grabbing;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .overlay-hint {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: var(--panel-bg);
+            color: var(--text-muted);
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            pointer-events: none;
+            border: 1px solid var(--border-color);
+            opacity: 0.8;
+        }
+
+    </style>
+</head>
+<body>
+
+    <aside>
+        <header>
+            <h1>Gradient Descent</h1>
+            <button id="themeBtn" class="theme-toggle">☀ Light</button>
+        </header>
+        
+        <div class="control-group">
+            <label for="scenarioSelect">Loss Function Shape</label>
+            <select id="scenarioSelect" autocomplete="off">
+                <option value="valley">1. Regular Valley (Convex)</option>
+                <option value="multi">2. Local Optima (Asymmetric)</option>
+                <option value="plateau">3. Steep then Plateau</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label for="xInput">Current Position (x)</label>
+            <input type="number" id="xInput" step="0.01" autocomplete="off">
+        </div>
+
+        <div class="control-group">
+            <label for="lrInput">Learning Rate (Step Size)</label>
+            <input type="number" id="lrInput" step="0.01" min="0.0001" autocomplete="off">
+        </div>
+
+        <div class="btn-group">
+            <button id="stepBtn" class="btn-primary">Perform Step</button>
+            <button id="step5Btn" class="btn-small">Perform 5 Steps</button>
+            <button id="resetBtn" class="btn-secondary">Reset Scenario</button>
+        </div>
+
+        <div class="info-box">
+            <div class="stat-row">
+                <span>Loss f(x):</span>
+                <span id="lossValue">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Gradient f'(x):</span>
+                <span id="gradValue">--</span>
+            </div>
+            <div class="stat-row">
+                <span>Next Update:</span>
+                <span id="updateValue">--</span>
+            </div>
+        </div>
+    </aside>
+
+    <main id="canvasContainer">
+        <canvas id="graphCanvas"></canvas>
+        <div class="overlay-hint">Scroll to Zoom • Drag to Pan</div>
+    </main>
+
+<script>
+    /**
+     * Application Logic
+     */
+    
+    // --- Scenarios Data ---
+    const SCENARIOS = {
+        valley: {
+            fn: (x) => Math.pow(x, 2), // x^2
+            deriv: (x) => 2 * x,
+            xRange: [-6, 6],
+            yRange: [-2, 30],
+            defaultX: 4,
+            defaultLR: 0.1
+        },
+        multi: {
+            // Left: Smooth Parabola. Right: Parabola + Ripples
+            fn: (x) => {
+                if (x < 0) {
+                    return 0.15 * x * x; 
+                } else {
+                    return 0.15 * x * x + 0.5 * (1 - Math.cos(3 * x));
+                }
+            },
+            deriv: (x) => {
+                if (x < 0) {
+                    return 0.3 * x;
+                } else {
+                    return 0.3 * x + 1.5 * Math.sin(3 * x);
+                }
+            },
+            xRange: [-6, 8],
+            yRange: [-1, 8],
+            defaultX: 5.6,
+            defaultLR: 0.15
+        },
+        plateau: {
+            // f(x) = ln(1 + e^(-3x)) + 0.02x^2
+            fn: (x) => Math.log(1 + Math.exp(-3 * x)) + 0.02 * Math.pow(x, 2),
+            deriv: (x) => {
+                const exp = Math.exp(-3 * x);
+                return ((-3 * exp) / (1 + exp)) + 0.04 * x;
+            },
+            xRange: [-2, 15],
+            yRange: [-1, 8],
+            defaultX: -1,
+            defaultLR: 0.1
+        }
+    };
+
+    // --- State Management ---
+    const state = {
+        currentScenario: 'valley',
+        x: 4,
+        learningRate: 0.1,
+        view: { minX: -6, maxX: 6, minY: -2, maxY: 30 },
+        isDragging: false
+    };
+
+    // --- DOM Elements ---
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvasContainer');
+    const themeBtn = document.getElementById('themeBtn');
+    
+    const ui = {
+        scenario: document.getElementById('scenarioSelect'),
+        x: document.getElementById('xInput'),
+        lr: document.getElementById('lrInput'),
+        stepBtn: document.getElementById('stepBtn'),
+        step5Btn: document.getElementById('step5Btn'),
+        resetBtn: document.getElementById('resetBtn'),
+        lossDisplay: document.getElementById('lossValue'),
+        gradDisplay: document.getElementById('gradValue'),
+        updateDisplay: document.getElementById('updateValue')
+    };
+
+    // --- Theme Logic ---
+    let isDark = true;
+    function toggleTheme() {
+        isDark = !isDark;
+        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+        themeBtn.textContent = isDark ? '☀ Light' : '☾ Dark';
+        draw();
+    }
+    
+    // --- Helper: Coordinate Conversion ---
+    function getCoordinateConversion() {
+        const width = canvas.width;
+        const height = canvas.height;
+        const { minX, maxX, minY, maxY } = state.view;
+
+        const toPixelX = (x) => ((x - minX) / (maxX - minX)) * width;
+        const toPixelY = (y) => height - ((y - minY) / (maxY - minY)) * height;
+        const toLogicalX = (px) => (px / width) * (maxX - minX) + minX;
+        const toLogicalY = (py) => ((height - py) / height) * (maxY - minY) + minY;
+
+        return { toPixelX, toPixelY, toLogicalX, toLogicalY, width, height };
+    }
+
+    // --- Drawing Logic ---
+    function draw() {
+        const { width, height, toPixelX, toPixelY, toLogicalX } = getCoordinateConversion();
+        const s = SCENARIOS[state.currentScenario];
+        const style = getComputedStyle(document.body);
+        
+        ctx.clearRect(0, 0, width, height);
+
+        const gridColor = style.getPropertyValue('--grid-color').trim();
+        const curveColor = style.getPropertyValue('--curve-color').trim();
+        const accentColor = style.getPropertyValue('--accent').trim();
+
+        // 1. Grid/Axes
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        const originX = toPixelX(0);
+        const originY = toPixelY(0);
+        
+        ctx.beginPath();
+        ctx.moveTo(0, originY);
+        ctx.lineTo(width, originY);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(originX, 0);
+        ctx.lineTo(originX, height);
+        ctx.stroke();
+
+        // 2. Curve
+        ctx.beginPath();
+        ctx.strokeStyle = curveColor;
+        ctx.lineWidth = 3;
+        
+        ctx.moveTo(0, toPixelY(s.fn(toLogicalX(0))));
+        for (let px = 0; px <= width; px += 2) {
+            const lx = toLogicalX(px);
+            const ly = s.fn(lx);
+            ctx.lineTo(px, toPixelY(ly));
+        }
+        ctx.stroke();
+
+        // 3. Point
+        const currentY = s.fn(state.x);
+        const pointX = toPixelX(state.x);
+        const pointY = toPixelY(currentY);
+
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(pointX, pointY, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 4. Tangent
+        const slope = s.deriv(state.x);
+        const logicalVisWidth = (state.view.maxX - state.view.minX) * 0.15; 
+        const xStart = state.x - logicalVisWidth / 2;
+        const xEnd = state.x + logicalVisWidth / 2;
+        const yStart = slope * (xStart - state.x) + currentY;
+        const yEnd = slope * (xEnd - state.x) + currentY;
+
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(toPixelX(xStart), toPixelY(yStart));
+        ctx.lineTo(toPixelX(xEnd), toPixelY(yEnd));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        updateInfoPanel(currentY, slope);
+    }
+
+    function updateInfoPanel(y, slope) {
+        ui.lossDisplay.textContent = y.toFixed(4);
+        ui.gradDisplay.textContent = slope.toFixed(4);
+        
+        const step = - (state.learningRate * slope);
+        const sign = step > 0 ? "+" : "";
+        ui.updateDisplay.textContent = `${sign}${step.toFixed(4)}`;
+    }
+
+    function performStep() {
+        const s = SCENARIOS[state.currentScenario];
+        const gradient = s.deriv(state.x);
+        state.x = state.x - (state.learningRate * gradient);
+        ui.x.value = state.x.toFixed(4);
+        draw();
+    }
+
+    // --- Reset & View ---
+    function resetToDefaults() {
+        const s = SCENARIOS[state.currentScenario];
+        state.x = s.defaultX;
+        state.learningRate = s.defaultLR;
+        ui.x.value = state.x;
+        ui.lr.value = state.learningRate;
+        resetView();
+    }
+
+    function resetView() {
+        const s = SCENARIOS[state.currentScenario];
+        const xPad = (s.xRange[1] - s.xRange[0]) * 0.1;
+        const yPad = (s.yRange[1] - s.yRange[0]) * 0.1;
+        
+        state.view = {
+            minX: s.xRange[0] - xPad,
+            maxX: s.xRange[1] + xPad,
+            minY: s.yRange[0] - yPad,
+            maxY: s.yRange[1] + yPad
+        };
+        draw();
+    }
+
+    // --- Interaction ---
+    let dragStart = null;
+    let initialView = null;
+    let hasMoved = false;
+
+    canvas.addEventListener('mousedown', (e) => {
+        dragStart = { x: e.clientX, y: e.clientY };
+        initialView = { ...state.view };
+        hasMoved = false;
+        state.isDragging = true;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!state.isDragging || !dragStart) return;
+
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved = true;
+
+        const { width, height } = getCoordinateConversion();
+        const xPerPix = (initialView.maxX - initialView.minX) / width;
+        const yPerPix = (initialView.maxY - initialView.minY) / height;
+
+        state.view.minX = initialView.minX - (dx * xPerPix);
+        state.view.maxX = initialView.maxX - (dx * xPerPix);
+        state.view.minY = initialView.minY + (dy * yPerPix);
+        state.view.maxY = initialView.maxY + (dy * yPerPix);
+
+        draw();
+    });
+
+    window.addEventListener('mouseup', (e) => {
+        if (!state.isDragging) return;
+        state.isDragging = false;
+        if (!hasMoved) {
+            const rect = canvas.getBoundingClientRect();
+            const { toLogicalX } = getCoordinateConversion();
+            state.x = toLogicalX(e.clientX - rect.left);
+            ui.x.value = state.x.toFixed(4);
+            draw();
+        }
+        dragStart = null;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const zoomIntensity = 0.1;
+        const direction = e.deltaY > 0 ? 1 : -1;
+        const factor = 1 + (direction * zoomIntensity);
+
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        const { toLogicalX, toLogicalY } = getCoordinateConversion();
+        const mouseLogicalX = toLogicalX(mouseX);
+        const mouseLogicalY = toLogicalY(mouseY);
+
+        const newWidth = (state.view.maxX - state.view.minX) * factor;
+        const newHeight = (state.view.maxY - state.view.minY) * factor;
+        const xPerc = (mouseLogicalX - state.view.minX) / (state.view.maxX - state.view.minX);
+        const yPerc = (mouseLogicalY - state.view.minY) / (state.view.maxY - state.view.minY);
+
+        state.view.minX = mouseLogicalX - (newWidth * xPerc);
+        state.view.maxX = state.view.minX + newWidth;
+        state.view.minY = mouseLogicalY - (newHeight * yPerc);
+        state.view.maxY = state.view.minY + newHeight;
+
+        draw();
+    }, { passive: false });
+
+    // --- Events ---
+    window.addEventListener('resize', () => {
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+        draw();
+    });
+    
+    themeBtn.addEventListener('click', toggleTheme);
+    ui.scenario.addEventListener('change', (e) => {
+        state.currentScenario = e.target.value;
+        resetToDefaults();
+    });
+    ui.resetBtn.addEventListener('click', resetToDefaults);
+    ui.stepBtn.addEventListener('click', performStep);
+    
+    // Perform 5 Steps with small animation
+    ui.step5Btn.addEventListener('click', () => {
+        let count = 0;
+        const interval = setInterval(() => {
+            performStep();
+            count++;
+            if(count >= 5) clearInterval(interval);
+        }, 100);
+    });
+
+    ui.x.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val)) { state.x = val; draw(); }
+    });
+    ui.lr.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val)) { state.learningRate = val; draw(); }
+    });
+
+    // --- Init ---
+    ui.scenario.value = 'valley'; 
+    resetToDefaults();
+    canvas.width = container.clientWidth;
+    canvas.height = container.clientHeight;
+    draw();
+
+</script>
+</body>
+</html>
